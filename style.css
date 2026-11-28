@@ -81,3 +81,27 @@ td input,td select{width:100%;padding:3px;border:1px solid var(--ac);border-radi
 .bar select{padding:7px;border:1px solid var(--line);border-radius:4px;background:#fff}
 .sm-wrap{padding:10px}
 @media print{@page{size:A4;margin:8mm}.sm{font-size:10px}.sm td{border-color:#000}.sm tr.sp td,.sm td.nb,.sm td.tit{border:0}.sm-wrap{padding:0}}
+
+/* Logo e marca d'água */
+.logo{padding:10px}
+.logo-img{display:block;width:100%;max-width:170px;height:auto;margin:0 auto}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.08;mix-blend-mode:multiply;
+  background:url(assets/logo.jpg) calc(50% + 105px) center / min(60vw,70vh) no-repeat}
+.main{position:relative;z-index:1}
+.wrap{background:rgba(255,255,255,.6)}
+.sm{background:transparent}
+tbody tr:nth-child(even){background:rgba(250,251,253,.6)}
+.cabecalho-impressao,.marca{display:none!important}
+@media print{
+  /* nenhuma imagem solta entra na impressão (evita encolher as súmulas) */
+  img{display:none!important}
+  html,body{display:block;width:auto;overflow:visible}
+  .main{display:block;width:100%}
+  /* marca d'água: aparece atrás de tudo, em tom suave */
+  body::before{-webkit-print-color-adjust:exact;print-color-adjust:exact;opacity:.09;background-position:center;background-size:min(60vw,50vh)}
+  .wrap,.sm,tbody tr:nth-child(even){background:transparent!important}
+  /* logo no topo */
+  .main::before{-webkit-print-color-adjust:exact;print-color-adjust:exact;content:"";display:block;height:85px;margin-bottom:6px;background:url(assets/logo.jpg) center / contain no-repeat}
+  /* uma súmula por página */
+  .sm-wrap{break-inside:avoid;page-break-inside:avoid}
+}

@@ -237,3 +237,18 @@
   });
   window.addEventListener('beforeunload', () => { if (tm) grava(); });
 })();
+function prepararLogoImpressao() {
+  if (document.querySelector('.cabecalho-impressao')) return;
+
+  const logo = document.createElement('div');
+  logo.className = 'cabecalho-impressao';
+  logo.innerHTML = '<img src="assets/logo.jpg" alt="Logo">';
+  document.body.appendChild(logo);
+}
+
+function removerLogoImpressao() {
+  document.querySelector('.cabecalho-impressao')?.remove();
+}
+
+window.addEventListener('beforeprint', prepararLogoImpressao);
+window.addEventListener('afterprint', removerLogoImpressao);
