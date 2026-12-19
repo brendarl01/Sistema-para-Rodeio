@@ -111,8 +111,8 @@ const MOD = {
     check: (r, novo) => {
       if (+r.desconto > +r.valor) return 'O desconto não pode ser maior que o valor.';
       if (r.status === 'Cancelada' && !r.obs) return 'Informe o motivo do cancelamento em Observações.';
-      const dup = scope('inscricoes').find(x => x.id !== r.id && x.competidorId === r.competidorId && x.categoriaId === r.categoriaId && x.status !== 'Cancelada');
-      if (dup && r.status !== 'Cancelada') return 'Este competidor já está inscrito nesta categoria (nº ' + dup.numero + ').';
+      //const dup = scope('inscricoes').find(x => x.id !== r.id && x.competidorId === r.competidorId && x.categoriaId === r.categoriaId && x.status !== 'Cancelada');
+     // if (dup && r.status !== 'Cancelada') return 'Este competidor já está inscrito nesta categoria (nº ' + dup.numero + ').';
       return '';
     },
     onNew: r => {
