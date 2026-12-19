@@ -105,3 +105,9 @@ tbody tr:nth-child(even){background:rgba(250,251,253,.6)}
   /* uma súmula por página */
   .sm-wrap{break-inside:avoid;page-break-inside:avoid}
 }
+@media print{
+  #conteudo{padding:0}
+  .sm-wrap{padding:0}
+  .imp-sumula #conteudo>h2{display:none}
+  .imp-sumula .wrap{overflow:visible;border:0}
+}
