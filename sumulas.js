@@ -47,7 +47,7 @@
     individual() {
       const n = 12, rows = head(n, 'LAÇO INDIVIDUAL');
       for (let i = 1; i <= 10; i++) {
-        rows.push([L('Nº ' + i, { h: 1 }), E('CTG / PIQUETE'), E('CIDADE:', { cs: 10 })]);
+        rows.push([E('Nº', { h: 1 }), E('CTG / PIQUETE'), E('CIDADE:', { cs: 10 })]);
         rows.push([E('IT'), E('NOME:'), ...ord()]);
         const ri = rows.push([L(''), L(''), ...boxes(10)]) - 1;
         rows.push([L('', { cs: 7 }), L('TOTAL', { cs: 2, al: 'r', h: 1 }), { sum: keys(ri, 2, 12), calc: 1, cs: 3 }]);
