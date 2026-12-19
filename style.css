@@ -118,3 +118,10 @@ tbody tr:nth-child(even){background:rgba(250,251,253,.6)}
   .sm .fl span{font-size:12px;color:#000}
   .sm td.cl b{font-size:15px}
 }
+@media print{
+  /* nomes e números ainda maiores: linhas sem folga vertical para caber a letra grande */
+  .sm input{font-size:18px;font-weight:700;padding:0 2px;line-height:1.1}
+  .sm .fl span{font-size:13px;font-weight:600}
+  .sm td.cl b{font-size:18px}
+  .sm td.h{font-size:13px}
+}
