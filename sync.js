@@ -9,13 +9,20 @@
   const CID = Math.random().toString(36).slice(2);
   const PK = 'secretaria-perfil';
   const sb = window.supabase && SUPABASE_KEY.indexOf('COLE') < 0 ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
-  let U = null, ocupado = false, rt = null, ag = null, canal = null;
+  let U = null, ultimo = '', erro = '', ocupado = false, rt = null, ag = null, canal = null;
 
   /* ---------- permissões ---------- */
   const pode = m => { const r = U && U.role; if (r === 'admin') return true; if (r === 'secretaria') return m !== 'usuarios'; if (r === 'financeiro') return FIN.includes(m); return false; };
   const NEGA = 'Seu perfil não permite alterar este módulo.';
   const _ins = inserir, _upd = atualizar, _exc = excluir, _save = save, _aud = audit, _sh = window.sumulasHtml;
-  inserir = (m, r) => (pode(m) ? _ins(m, r) : NEGA);
+  inserir = (m, r) => {
+    if (!pode(m)) return NEGA;
+    if (m === 'rodeios') {
+      const n = String(r.nome || '').trim().toLowerCase();
+      if (DB.rodeios.some(x => String(x.nome || '').trim().toLowerCase() === n)) return 'Já existe um rodeio com esse nome. Escolha-o na lista do topo em vez de criar outro.';
+    }
+    return _ins(m, r);
+  };
   atualizar = (m, i, k, v) => (pode(m) ? _upd(m, i, k, v) : toast(NEGA, true));
   excluir = (m, i) => (U && U.role === 'admin' ? _exc(m, i) : toast('Somente o administrador exclui registros. Nas inscrições use a situação "Cancelada".', true));
   save = function () { _save(); agenda(); };
@@ -23,6 +30,17 @@
   window.sumulasHtml = function () {
     const h = _sh();
     return pode('sumulas') ? h : h.replace(/<input /g, '<input readonly ').replace(/id="sm-(nova|limpa)"/g, 'disabled id="sm-$1-x"');
+  };
+
+  /* ---------- aviso de sincronização que não engana ---------- */
+  const _st = status;
+  status = function () {
+    _st();
+    const s = $('#sync'); if (!s || !U) return;
+    const n = DB.fila.length;
+    if (erro) { s.textContent = 'ERRO ao sincronizar - ' + n + ' alteração(ões) NÃO enviada(s)'; s.className = 'sync off'; }
+    else if (!pode('rodeios') && !pode('lancamentos')) s.textContent = 'Somente leitura' + (ultimo ? ' - atualizado às ' + ultimo : '');
+    else if (navigator.onLine && !n) s.textContent = 'Sincronizado' + (ultimo ? ' às ' + ultimo : '');
   };
 
   /* ---------- render sem atrapalhar quem está digitando ---------- */
@@ -43,6 +61,29 @@
   }
 
   /* ---------- envio e recebimento ---------- */
+  async function idsRemotos() {
+    const ids = new Set();
+    for (let i = 0; ; i += 1000) {
+      const { data, error } = await sb.from('registros').select('id').order('id').range(i, i + 999);
+      if (error) throw error;
+      data.forEach(x => ids.add(x.id));
+      if (data.length < 1000) break;
+    }
+    return ids;
+  }
+  // Primeira sincronização deste computador: o servidor vence nos registros que já existem lá
+  // e só sobe o que o servidor ainda não tem. Uma cópia dos dados locais fica guardada antes.
+  async function primeiraSync(w) {
+    try { localStorage.setItem('secretaria-pre-sync', JSON.stringify(DB)); } catch (e) {}
+    DB.fila = [];
+    await receber();
+    if (w) {
+      const tem = await idsRemotos(), t = Date.now();
+      LISTA.forEach(m => DB[m].forEach(r => { if (!tem.has(r.id)) DB.fila.push({ ts: t, op: 'Inclusão', mod: m, id: r.id }); }));
+      Object.keys(DB.sumulas || {}).forEach(k => { if (!tem.has('sum|' + k)) DB.fila.push({ ts: t, op: 'Alteração', mod: 'sumulas', id: k }); });
+    }
+    DB.cfg.sincronizado = 1;
+  }
   function enfileiraTudo() {
     const t = Date.now();
     LISTA.forEach(m => DB[m].forEach(r => DB.fila.push({ ts: t, op: 'Inclusão', mod: m, id: r.id })));
@@ -77,11 +118,11 @@
     ocupado = true;
     try {
       const w = ['admin', 'secretaria', 'financeiro'].includes(U.role);
-      if (w && !DB.cfg.sincronizado) enfileiraTudo();
+      if (!DB.cfg.sincronizado) await primeiraSync(w);
       if (w) await enviar();
       if (await receber()) renderSeguro();
-      _save(); sincronizar.err = 0;
-    } catch (e) { console.error(e); if (!sincronizar.err) { sincronizar.err = 1; toast('Falha ao sincronizar: ' + (e.message || e), true); } }
+      ultimo = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); erro = ''; _save(); sincronizar.err = 0;
+    } catch (e) { console.error(e); erro = e.message || String(e); _save(); if (!sincronizar.err) { sincronizar.err = 1; toast('Falha ao sincronizar: ' + erro, true); } }
     finally { ocupado = false; }
   };
   function agenda() { clearTimeout(ag); ag = setTimeout(() => sincronizar(), 1500); }
@@ -91,6 +132,7 @@
       if (p.new && aplica(p.new)) { _save(); renderSeguro(); }
     }).subscribe();
   }
+  if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
   setInterval(() => sincronizar(), 30000);
   window.addEventListener('online', () => { if (!sb && U) location.reload(); });
 
