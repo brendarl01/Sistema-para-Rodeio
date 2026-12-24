@@ -19,5 +19,9 @@
     t.style.width = (AW / z).toFixed(1) + 'px';
     t.style.height = (AH / z).toFixed(1) + 'px';
   });
-  window.addEventListener('afterprint', () => { const t = tab(); if (t) limpa(t); });
+  window.addEventListener('afterprint', () => {
+    const t = tab(); if (t) limpa(t);
+    document.body.classList.remove('imp-lista');
+    if (refez) { TUDO = false; refez = false; render(); }
+  });
 })();

@@ -125,3 +125,41 @@ tbody tr:nth-child(even){background:rgba(250,251,253,.6)}
   .sm td.cl b{font-size:18px}
   .sm td.h{font-size:13px}
 }
+
+/* Listas (Inscrições e planilhas, Competidores, etc.) com a mesma impressão das súmulas */
+@media print{
+  .wrap{overflow:visible!important;max-height:none!important;border:0!important}
+  #conteudo>h2{text-align:center;font-size:16px;font-weight:700;color:#000;margin:2px 0 8px}
+  .imp-lista #conteudo>h2::after{content:"   |   DATA: " attr(data-d);font-size:12px;font-weight:600}
+  .lista{table-layout:auto;width:100%;font-size:11px;background:transparent}
+  .lista th,.lista td{white-space:normal;word-break:break-word;border:1px solid #000;padding:4px 5px;color:#000;font-weight:600}
+  .lista thead{display:table-header-group}
+  .lista thead th{position:static;background:#eaf0f7!important;font-size:10px;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .lista tbody tr{break-inside:avoid;page-break-inside:avoid;background:transparent!important}
+  .lista td.pend{color:#000;background:transparent}
+  .lista th:last-child,.lista td:last-child{display:none} /* coluna do botão Excluir */
+}
+
+/* Tema escuro (somente na tela; a impressão continua clara) */
+@media screen{
+  :root{color-scheme:dark;--bg:#12161c;--pan:#1a2029;--line:#2f3a49;--head:#232d3a;--txt:#e6ebf2;--mut:#97a5b9;--ac:#4f93d6;--ac2:#1f3550;--ok:#4cc38a;--okbg:#14301f;--err:#ff8579;--errbg:#3b1d1b;--warn:#3a3112}
+  .sync.off{color:#f0c94c}
+  .aviso{border-color:#6b5a1c}
+  .btn.sec,.top select,.bar select,.bar input[type=search],.form input,.form select,details.cols .lista,.box{background:var(--pan);color:var(--txt)}
+  .btn.red{background:transparent;border-color:#7a3b36}
+  .toast{border-color:#2d6b49}.toast.err{border-color:#7a3b36}
+  .modal{background:#000a}
+  .wrap{background:rgba(26,32,41,.72)}
+  thead tr.flt th{background:#1d2530}
+  tbody tr:nth-child(even){background:rgba(255,255,255,.03)}
+  td input,td select{background:var(--bg);color:var(--txt)}
+  .logo-img{background:#fff;border-radius:8px;padding:4px}
+  body::before{filter:invert(1);mix-blend-mode:screen;opacity:.07}
+  .sm td{border-color:#56657a}
+  .sm td.cl{background:#1d2530}
+  .sm .fl span{color:var(--mut)}
+  .sm input{color:var(--txt)}
+  .sm input:focus{background:#2a3647}
+  .sm input::placeholder{color:#6f7f95;font-weight:400}
+}
+@media print{.sm input::placeholder{color:transparent}}

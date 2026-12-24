@@ -13,7 +13,7 @@
   const SP = n => [{ sp: 1, cs: n }];
   const keys = (ri, a, b) => Array.from({ length: b - a }, (_, i) => ri + '.' + (a + i));
   const head = (n, titulo, edit) => [
-    [L(ORG, { cs: n - 3, h: 1, al: 'c', nb: 1 }), E('DATA:', { cs: 3 })],
+    [E('', { cs: n - 3, h: 1, al: 'c', nb: 1, ph: 'Título / entidade (clique para escrever)' }), E('DATA:', { cs: 3 })],
     [edit ? E(titulo, { cs: n, tit: 1 }) : L(titulo, { cs: n, tit: 1 })]
   ];
 
@@ -88,15 +88,16 @@
   const fmt = n => (Number.isInteger(n) ? String(n) : String(+n.toFixed(2)).replace('.', ','));
 
   /* ---------- estado ---------- */
-  let smT = 'equipe', smF = 0, tm = null;
+  let smT = 'equipe', smF = 0, smCat = '', tm = null;
+  const chave = () => DB.rodeioAtual + '|' + smT + (smCat ? '|' + smCat : '');
   const fol = () => {
     DB.sumulas = DB.sumulas || {};
-    const k = DB.rodeioAtual + '|' + smT;
+    const k = chave();
     return DB.sumulas[k] || (DB.sumulas[k] = [{}]);
   };
   function grava() {
     clearTimeout(tm); tm = null;
-    const id = DB.rodeioAtual + '|' + smT, f = DB.fila, u = f[f.length - 1];
+    const id = chave(), f = DB.fila, u = f[f.length - 1];
     if (u && u.mod === 'sumulas' && u.id === id) u.ts = Date.now();
     else f.push({ ts: Date.now(), op: 'Alteração', mod: 'sumulas', id });
     save();
@@ -113,7 +114,7 @@
         const cl = [c.h && 'h', c.al && 'a' + c.al, c.tit && 'tit', c.nb && 'nb', c.bx && 'bx', c.sp && 'sp', c.calc && 'cl'].filter(Boolean).join(' ');
         let i;
         if (c.calc) i = `<b data-calc="${k}">${fmt(soma(c, d))}</b>`;
-        else if (c.e) i = `<div class="fl${c.v ? ' vt' : ''}">${c.t ? `<span>${esc(c.t)}</span>` : ''}<input data-k="${k}" value="${esc(d[k] || '')}"></div>`;
+        else if (c.e) i = `<div class="fl${c.v ? ' vt' : ''}">${c.t ? `<span>${esc(c.t)}</span>` : ''}<input data-k="${k}" value="${esc(d[k] || '')}"${c.ph ? ` placeholder="${esc(c.ph)}"` : ''}></div>`;
         else i = esc(c.t || '');
         h += `<td class="${cl}"${a}>${i}</td>`;
       });
@@ -121,6 +122,88 @@
     });
     return h + '</tbody></table>';
   }
+  /* ---------- categorias dentro das súmulas ---------- */
+  const norm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function tipoDe(c) {            // qual planilha atende cada categoria
+    const m = norm(c.modalidade);
+    if (m.includes('gineteada')) return 'gineteada';
+    if (m.includes('lacada')) return 'lacada';
+    if (m.includes('trio')) return 'trio';
+    if (m.includes('equipe') || c.formato === 'Equipe') return 'equipe';
+    if (m.includes('dupla') || c.formato === 'Dupla') return 'dupla';
+    return 'individual';
+  }
+  const catsDe = t => scope('categorias').filter(c => tipoDe(c) === t);
+  const preenchivel = () => smT === 'individual' || smT === 'dupla';
+  const pad2 = n => String(n).padStart(2, '0');
+  const numOrd = i => parseInt(String(i.numero).replace(/\D/g, ''), 10) || 0;
+  const ativa = i => !['Cancelada', 'Lista de espera'].includes(i.status);
+  function itensDaCategoria(t, catId) {
+    const insc = scope('inscricoes').filter(i => i.categoriaId === catId && ativa(i));
+    const paga = id => { const i = insc.find(x => x.competidorId === id); return !!i && saldo(i) <= 0; };
+    if (t === 'individual') {
+      return insc.sort((a, b) => numOrd(a) - numOrd(b)).map(i => {
+        const c = by('competidores', i.competidorId) || {};
+        return { nomes: [c.nome || ''], ctg: c.ctg || '', cidade: c.cidade || '', ok: saldo(i) <= 0 };
+      });
+    }
+    return scope('duplas').filter(d => d.categoriaId === catId).map(d => {
+      const a = by('competidores', d.int1) || {}, b = by('competidores', d.int2) || {};
+      return { nomes: [a.nome || '', b.nome || ''], ctg: a.ctg || b.ctg || '', cidade: a.cidade || b.cidade || '', ok: paga(d.int1) && paga(d.int2) };
+    });
+  }
+  const qtd = (t, catId) => (t === 'individual' || t === 'dupla') ? itensDaCategoria(t, catId).length : scope('inscricoes').filter(i => i.categoriaId === catId && ativa(i)).length;
+  const geralTemDados = t => { const f = (DB.sumulas || {})[DB.rodeioAtual + '|' + t]; return !!f && f.some(d => Object.keys(d).length); };
+
+  function barraCategoria() {
+    const todas = scope('categorias');
+    if (smCat && !todas.some(c => c.id === smCat && tipoDe(c) === smT)) smCat = '';
+    const grupos = TIPOS.map(([t, nome]) => {
+      const cs = todas.filter(c => tipoDe(c) === t);
+      if (!cs.length && t !== smT) return '';
+      return `<optgroup label="${esc(nome)}"><option value="g:${t}" ${t === smT && !smCat ? 'selected' : ''}>Geral (sem categoria)</option>${cs.map(c => `<option value="c:${c.id}" ${c.id === smCat ? 'selected' : ''}>${esc(c.modalidade + ' / ' + c.nome)} (${qtd(t, c.id)})</option>`).join('')}</optgroup>`;
+    }).join('');
+    return `<div class="bar"><label>Categoria / planilha: <select id="sm-cat">${grupos}</select></label>
+      ${preenchivel() && smCat ? '<button class="btn" id="sm-fill">Preencher com os inscritos</button>' : ''}
+      ${todas.length ? '' : '<span style="color:var(--mut)">Nenhuma categoria cadastrada neste rodeio (menu Categorias e modalidades).</span>'}</div>`;
+  }
+  /* abre direto a planilha de uma categoria (usado ao cadastrar a categoria) */
+  window.sumulasAbrir = function (catId) {
+    const c = by('categorias', catId); if (!c) return;
+    if (tm) grava();
+    smT = tipoDe(c); smCat = c.id; entrarCategoria();
+  };
+  function preencherAgora() {
+    const itens = itensDaCategoria(smT, smCat); if (!itens.length) return 0;
+    const S = sheet(smT), bases = S.rows.map((r, i) => (r[0] && r[0].t === 'Nº' ? i : -1)).filter(i => i >= 0), n = bases.length;
+    const folhas = Math.ceil(itens.length / n), fl = fol(), cat = by('categorias', smCat), hoje8 = new Date().toLocaleDateString('pt-BR');
+    for (let f = 0; f < folhas; f++) {
+      const fi = smF + f; while (fl.length <= fi) fl.push({});
+      const d = fl[fi]; if (!d['0.1']) d['0.1'] = hoje8; if (cat && !d['0.0']) d['0.0'] = cat.modalidade + ' / ' + cat.nome;
+      bases.forEach((b, j) => {
+        const it = itens[f * n + j], ok = it && it.ok ? 'OK' : '';
+        d[b + '.0'] = it ? pad2(f * n + j + 1) : '';
+        d[b + '.1'] = it ? it.ctg : '';
+        d[b + '.2'] = it ? it.cidade : '';
+        if (smT === 'individual') { d[(b + 1) + '.0'] = ok; d[(b + 1) + '.1'] = it ? it.nomes[0] : ''; }
+        else { d[(b + 2) + '.0'] = ok; d[(b + 2) + '.1'] = it ? it.nomes[0] : ''; d[(b + 3) + '.0'] = it ? it.nomes[1] : ''; }
+      });
+    }
+    grava(); return itens.length;
+  }
+  function preencher() {
+    const itens = itensDaCategoria(smT, smCat);
+    if (!itens.length) { toast(smT === 'dupla' ? 'Nenhuma dupla cadastrada nesta categoria (menu Duplas e equipes).' : 'Nenhum inscrito nesta categoria.', true); return; }
+    const n = sheet(smT).rows.filter(r => r[0] && r[0].t === 'Nº').length, folhas = Math.ceil(itens.length / n);
+    confirmar(`Preencher a folha ${smF + 1}${folhas > 1 ? ' e mais ' + (folhas - 1) + ' folha(s) nova(s)' : ''} com ${itens.length} inscrito(s)? Nº, nome, CTG e cidade dessas folhas serão substituídos. As passadas já anotadas não mudam.`,
+      () => { const q = preencherAgora(); render(); toast('Planilha preenchida com ' + q + ' inscrito(s).'); });
+  }
+  function entrarCategoria() {      // ao abrir uma categoria sem nada escrito, já vem preenchida
+    smF = 0;
+    const vazia = fol().length === 1 && !Object.keys(fol()[0]).length;
+    if (smCat && preenchivel() && vazia) preencherAgora();
+  }
+
   window.sumulasHtml = function () {
     if (!DB.rodeioAtual) return '<h2>Súmulas MTG/SC</h2><div class="vazio">Cadastre e selecione um rodeio para usar as súmulas.</div>';
     const fl = fol(); if (smF >= fl.length) smF = fl.length - 1;
@@ -130,6 +213,7 @@
       <button class="btn sec" id="sm-nova">Nova folha</button><button class="btn" id="sm-xls">Exportar Excel (esta folha)</button>
       <button class="btn sec" id="sm-xlsall">Exportar Excel (todas as folhas)</button><button class="btn sec" id="sm-imp">Imprimir</button>
       <button class="btn red" id="sm-limpa">Limpar folha</button></div>
+    ${barraCategoria()}
     <div class="wrap sm-wrap">${tbl(sheet(smT), fl[smF])}</div>
     <div class="pag"><span>Escreva direto nas células. O TOTAL é somado automaticamente. As alterações ficam salvas neste computador.</span></div>`;
   };
@@ -211,7 +295,8 @@
     const rod = (by('rodeios', DB.rodeioAtual)?.nome || 'rodeio').replace(/[^\w\-]+/g, '_');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(xlsx(sheet(smT), lista));
-    a.download = `${smT}-${rod}${todas ? '' : '-folha' + (smF + 1)}.xlsx`; a.click(); URL.revokeObjectURL(a.href);
+    const ct = smCat ? '-' + (by('categorias', smCat)?.nome || 'categoria').replace(/[^\w\-]+/g, '_') : '';
+    a.download = `${smT}${ct}-${rod}${todas ? '' : '-folha' + (smF + 1)}.xlsx`; a.click(); URL.revokeObjectURL(a.href);
   }
 
   /* ---------- eventos ---------- */
@@ -224,13 +309,14 @@
     cont.querySelectorAll('[data-calc]').forEach(b => { const [r, c] = b.dataset.calc.split('.'); b.textContent = fmt(soma(S.rows[r][c], d)); });
     clearTimeout(tm); tm = setTimeout(grava, 300);
   });
-  cont.addEventListener('change', e => { if (cur === 'sumulas' && e.target.id === 'sm-folha') { smF = +e.target.value; render(); } });
+  cont.addEventListener('change', e => { if (cur !== 'sumulas') return; if (e.target.id === 'sm-folha') { smF = +e.target.value; render(); } else if (e.target.id === 'sm-cat') { if (tm) grava(); const [k, v] = e.target.value.split(':'); if (k === 'g') { smT = v; smCat = ''; } else { smT = tipoDe(by('categorias', v)); smCat = v; } entrarCategoria(); render(); } });
   cont.addEventListener('click', e => {
     if (cur !== 'sumulas') return;
     const t = e.target;
-    if (t.dataset.smT) { if (tm) grava(); smT = t.dataset.smT; smF = 0; render(); }
+    if (t.dataset.smT) { if (tm) grava(); smT = t.dataset.smT; smCat = ''; if (!geralTemDados(smT)) smCat = (catsDe(smT)[0] || {}).id || ''; entrarCategoria(); render(); }
     else if (t.id === 'sm-nova') { fol().push({}); smF = fol().length - 1; grava(); render(); }
     else if (t.id === 'sm-imp') window.print();
+    else if (t.id === 'sm-fill') preencher();
     else if (t.id === 'sm-xls') baixarXlsx(false);
     else if (t.id === 'sm-xlsall') baixarXlsx(true);
     else if (t.id === 'sm-limpa') confirmar('Limpar todos os dados desta folha? Faça um backup antes se precisar deles.', () => { fol()[smF] = {}; grava(); render(); });

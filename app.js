@@ -306,19 +306,59 @@ function linhas(mod) {
   return r;
 }
 
+let TUDO = false; // true só durante a impressão: imprime todas as linhas, não só a página atual
 const POR_PAG = 20;
+/* ---------- categorias padrão de rodeio ---------- */
+const CAT_PADRAO = [
+  ['Laço Individual', 'Individual', ['Aberta', 'Livre', 'Campeiro', 'Feminino', 'Veterano', 'Juvenil', 'Mirim', 'Infantil']],
+  ['Laço Dupla', 'Dupla', ['Livre', 'Pai e Filho', 'Pai e Filha', 'Mãe e Filho', 'Mãe e Filha', 'Irmãos', 'Irmãs', 'Irmão e Irmã', 'Casal', 'Avô e Neto', 'Avó e Neta', 'Amigos', 'Misto', 'Veterano', 'Juvenil', 'Mirim', 'Infantil']],
+  ['Laço Prenda', 'Individual', ['Individual', 'Juvenil', 'Mirim']],
+  ['Laço Prenda', 'Dupla', ['Dupla']],
+  ['Laço Trio', 'Equipe', ['Livre', 'Misto', 'Veterano']],
+  ['Laço Equipe', 'Equipe', ['Livre', 'Misto', 'Veterano']],
+  ['Laçada', 'Individual', ['Aberta', 'Prenda', 'Veterano', 'Juvenil', 'Mirim', 'Infantil']],
+  ['Gineteada', 'Individual', ['Aberta', 'Pelo', 'Basto', 'Juvenil', 'Mirim', 'Infantil']]
+];
+function catPadrao() {
+  if (!DB.rodeioAtual) { toast('Cadastre e selecione um rodeio primeiro.', true); return; }
+  const chave = (m, n) => (m + '|' + n).toLowerCase();
+  const tem = new Set(scope('categorias').map(c => chave(c.modalidade, c.nome)));
+  const rotulo = g => g[0] + (CAT_PADRAO.filter(x => x[0] === g[0]).length > 1 ? ' (' + g[1].toLowerCase() + ')' : '');
+  modal(`<h3>Cadastrar categorias padrão</h3>
+    <label style="display:flex;flex-direction:column;gap:3px;margin:12px 0;font-size:12px;color:var(--mut)">Modalidade
+      <select id="cp-mod" style="padding:7px;border:1px solid var(--line);border-radius:4px;font-size:14px">${CAT_PADRAO.map((g, i) => `<option value="${i}">${esc(rotulo(g))}</option>`).join('')}</select></label>
+    <div id="cp-lista"></div>
+    <div class="acoes" style="margin-top:14px"><button type="button" class="btn sec" id="cp-canc">Cancelar</button><button type="button" class="btn" id="cp-ok">Cadastrar marcadas</button></div>`);
+  const lista = () => {
+    const g = CAT_PADRAO[+$('#cp-mod').value];
+    $('#cp-lista').innerHTML = `<div style="margin-bottom:6px"><button type="button" class="btn sec mini" id="cp-todas">Marcar / desmarcar todas</button></div>`
+      + g[2].map((n, k) => { const ja = tem.has(chave(g[0], n)); return `<label style="display:block;padding:3px 0"><input type="checkbox" data-k="${k}" ${ja ? 'checked disabled' : 'checked'}> ${esc(n)}${ja ? ' <small style="color:var(--mut)">(já cadastrada)</small>' : ''}</label>`; }).join('');
+    $('#cp-todas').onclick = () => { const cs = [...$('#cp-lista').querySelectorAll('input:not(:disabled)')], tudo = cs.every(c => c.checked); cs.forEach(c => { c.checked = !tudo; }); };
+  };
+  $('#cp-mod').onchange = lista; lista();
+  $('#cp-canc').onclick = fechar;
+  $('#cp-ok').onclick = () => {
+    const g = CAT_PADRAO[+$('#cp-mod').value];
+    const nomes = [...$('#cp-lista').querySelectorAll('input:checked:not(:disabled)')].map(c => g[2][+c.dataset.k]);
+    if (!nomes.length) { toast('Marque pelo menos uma categoria.', true); return; }
+    nomes.forEach(n => inserir('categorias', { ...MOD.categorias.defaults(), modalidade: g[0], nome: n, formato: g[1] }));
+    fechar(); render(); toast(nomes.length + ' categoria(s) cadastrada(s). As planilhas já estão em Súmulas.');
+  };
+}
+
 function tabela(mod) {
   const M = MOD[mod], v = vs(mod), todas = linhas(mod);
   const cols = M.cols.filter(c => !v.hid.includes(c.k));
-  const pags = Math.max(1, Math.ceil(todas.length / POR_PAG));
+  const pags = TUDO ? 1 : Math.max(1, Math.ceil(todas.length / POR_PAG));
   v.page = Math.min(v.page, pags);
-  const pg = todas.slice((v.page - 1) * POR_PAG, v.page * POR_PAG);
+  const pg = TUDO ? todas : todas.slice((v.page - 1) * POR_PAG, v.page * POR_PAG);
   const cls = c => (c.t === 'money' || c.t === 'number' ? 'r' : '');
   return `
   <h2>${M.titulo}</h2>
   <div class="bar">
     <input type="search" id="busca" placeholder="Pesquisar..." value="${esc(v.q)}">
     <button class="btn" id="novo">Novo registro</button>
+    ${mod === 'categorias' ? '<button class="btn sec" id="catpad">Cadastrar categorias padrão</button>' : ''}
     <button class="btn sec" id="csv">Exportar CSV</button>
     <button class="btn sec" id="imp">Imprimir</button>
     <details class="cols"><summary class="btn sec">Colunas</summary><div class="lista">
@@ -326,7 +366,7 @@ function tabela(mod) {
     </div></details>
     <span style="color:var(--mut)">${todas.length} registro(s)</span>
   </div>
-  <div class="wrap"><table>
+  <div class="wrap"><table class="lista">
     <thead>
       <tr>${cols.map(c => `<th data-sort="${c.k}">${esc(c.l)}${v.sort === c.k ? (v.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}<th></th></tr>
       <tr class="flt">${cols.map(c => `<th><input data-f="${c.k}" value="${esc(v.f[c.k] || '')}" placeholder="filtrar"></th>`).join('')}<th></th></tr>
@@ -344,6 +384,13 @@ function tabela(mod) {
   <span>${M.imutavel ? 'Lançamentos financeiros não podem ser editados nem excluídos: use o estorno.' : 'Dê dois cliques em uma célula para editar.'}</span></div>`;
 }
 
+function ofereceAbrirPlanilha(c) {
+  if (!c || typeof sumulasAbrir !== 'function') return;
+  modal(`<h3>Categoria cadastrada</h3><p style="margin:12px 0">A planilha de <b>${esc(c.modalidade + ' / ' + c.nome)}</b> já está disponível em Súmulas, e os inscritos entram nela automaticamente. Abrir agora?</p>
+    <div class="acoes"><button class="btn sec" id="depois">Agora não</button><button class="btn" id="abrir">Abrir planilha</button></div>`);
+  $('#depois').onclick = fechar;
+  $('#abrir').onclick = () => { fechar(); sumulasAbrir(c.id); if (location.hash === '#sumulas') render(); else location.hash = 'sumulas'; };
+}
 function formNovo(mod, base) {
   const M = MOD[mod];
   const def = { ...(M.defaults ? M.defaults() : {}), ...(base || {}) };
@@ -362,6 +409,7 @@ function formNovo(mod, base) {
     const e = inserir(mod, r);
     if (e) { $('#err').textContent = e; return; }
     fechar(); toast('Registro salvo.'); topo(); render();
+    if (mod === 'categorias') ofereceAbrirPlanilha(DB.categorias[DB.categorias.length - 1]);
   };
 }
 
@@ -444,6 +492,7 @@ cont.addEventListener('click', e => {
   const t = e.target, v = vs(cur);
   if (t.closest('[data-sort]') && MOD[cur]) { const k = t.closest('[data-sort]').dataset.sort; v.dir = v.sort === k ? -v.dir : 1; v.sort = k; render(); }
   else if (t.id === 'novo') formNovo(cur);
+  else if (t.id === 'catpad') catPadrao();
   else if (t.id === 'csv') exportarTabela(cur);
   else if (t.id === 'imp') window.print();
   else if (t.id === 'ant') { v.page = Math.max(1, v.page - 1); render(); }
